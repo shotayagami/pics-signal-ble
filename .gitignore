@@ -53,3 +53,7 @@ app.*.map.json
 # Field capture logs (may contain nearby device addresses)
 /logs/
 
+
+# tsuzuri の執筆記録
+*.tsuzuri/
+docs/*.執筆意図と文.txt
