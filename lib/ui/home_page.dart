@@ -144,7 +144,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  /// 読み上げ対象の信号（方向名と状態）。信号なし・対象なし・不明は除く。
+  /// 表示と読み上げの対象の信号（方向名と状態）。灯火の状態（赤・青・青点滅）
+  /// だけを残し、信号なし・対象なし・不明は除く。
   List<({int no, String label, String state})> _spokenSignals(
     PicsIntersection intersection,
   ) {
@@ -153,11 +154,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final out = <({int no, String label, String state})>[];
     for (var i = 0; i < signals.length; i++) {
       final signal = PicsIntersection.signalParts(signals[i]);
-      if (signal.state == '信号なし' ||
-          signal.state == '対象なし' ||
-          signal.state == '不明') {
-        continue;
-      }
+      if (!const {'赤', '青', '青点滅'}.contains(signal.state)) continue;
       final label = directions?.get(intersection.id, i + 1) ?? '信号${i + 1}';
       out.add((no: i + 1, label: label, state: signal.state));
     }
@@ -381,10 +378,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
             if (!freshSignals)
               const Text('受信待ち / 情報が古いため表示できません')
+            else if (_snapshot.isEmpty)
+              const Text('表示できる信号はありません')
             else ...[
               const Text('行をタップすると方向名を付けられます（この端末だけに保存）'),
-              for (var i = 0; i < intersection.signals!.length; i++)
-                _signalRow(intersection.id, i + 1, intersection.signals![i]),
+              for (final s in _snapshot)
+                _signalRow(
+                  intersection.id,
+                  s.no,
+                  intersection.signals![s.no - 1],
+                ),
             ],
             const SizedBox(height: 4),
             Theme(

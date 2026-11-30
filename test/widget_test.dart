@@ -109,6 +109,9 @@ void main() {
     expect(find.text('信号2'), findsOneWidget);
     expect(find.text('赤　残り値 6'), findsOneWidget);
     expect(find.text('青点滅　残り値 8'), findsOneWidget);
+    // 信号4〜6（不明）は灯火の状態がないので行を出さない。
+    expect(find.text('信号4'), findsNothing);
+    expect(find.text('不明'), findsNothing);
     Finder lamp(String file) =>
         find.image(AssetImage('assets/signals/$file.png'));
     expect(lamp('red'), findsOneWidget);
