@@ -104,7 +104,7 @@ void main() {
     expect(decoder.intersections, isEmpty);
   });
 
-  test('受信中の交差点は電波優先・GPS 補助・ヒステリシスで選ぶ', () {
+  test('受信中の交差点は GPS 優先・電波補助・ヒステリシスで選ぶ', () {
     PicsIntersection make(String id, int rssi, [double? lat, double? lon]) {
       return PicsIntersection(id)
         ..rssi = rssi
@@ -125,5 +125,39 @@ void main() {
     final c = make('C', -70, 34.600, 135.500);
     final d = make('D', -72, 34.601, 135.500);
     expect(chooseIntersection([d, c], hereLat: 34.600, hereLon: 135.500), 'C');
+    // 距離の差が誤差を超えれば、電波が弱くても近い方を選び、今の選択からも切り替える。
+    final farStrong = make('F', -55, 34.601, 135.500);
+    final nearWeak = make('N', -85, 34.600, 135.500);
+    expect(
+      chooseIntersection(
+        [farStrong, nearWeak],
+        hereLat: 34.600,
+        hereLon: 135.500,
+        currentId: 'F',
+      ),
+      'N',
+    );
+    // 測位誤差が距離の差より大きいときは、電波で選ぶ。
+    expect(
+      chooseIntersection(
+        [farStrong, nearWeak],
+        hereLat: 34.600,
+        hereLon: 135.500,
+        hereAccuracy: 200,
+      ),
+      'F',
+    );
+  });
+
+  test('電波強度は受信ごとに平均し、途切れたら測り直す', () {
+    final now = DateTime(2026, 12, 1);
+    final decoder = PicsDecoder();
+    decoder.add(packet(1, 1), -60, now);
+    decoder.add(packet(1, 1), -80, now.add(const Duration(seconds: 1)));
+    final item = decoder.intersections.values.single;
+    expect(item.rssi, -80);
+    expect(item.rssiAverage, -65);
+    decoder.add(packet(1, 1), -90, now.add(const Duration(seconds: 10)));
+    expect(item.rssiAverage, -90);
   });
 }

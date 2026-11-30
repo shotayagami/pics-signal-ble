@@ -14,19 +14,21 @@ double _distanceMeters(double lat1, double lon1, double lat2, double lon2) {
   return 2 * r * asin(min(1.0, sqrt(a)));
 }
 
-/// 受信中の交差点から1つ選ぶ。電波が明らかに強いものを優先し、拮抗する
-/// ときは GPS で近いものを選ぶ。今の選択 [currentId] は、挑戦側がマージンを
-/// 超えて上回るまで維持する（ヒステリシス）。選んだ交差点の ID を返す。
+/// 受信中の交差点から1つ選ぶ。GPS で [distMargin]（測位誤差 [hereAccuracy]
+/// のほうが大きければその値）以上近いものを優先し、距離で決まらないときは
+/// 平滑化した電波強度で選ぶ。今の選択 [currentId] は、挑戦側が距離で勝つか、
+/// 電波が [rssiMargin] を超えて強くなるまで維持する（ヒステリシス）。
 String? chooseIntersection(
   List<PicsIntersection> candidates, {
   double? hereLat,
   double? hereLon,
+  double hereAccuracy = 0,
   String? currentId,
-  double rssiBand = 6,
-  double rssiMargin = 8,
-  double distMargin = 20,
+  double distMargin = 15,
+  double rssiMargin = 6,
 }) {
   if (candidates.isEmpty) return null;
+  final band = max(distMargin, hereAccuracy);
   double? distance(PicsIntersection x) {
     if (hereLat == null ||
         hereLon == null ||
@@ -37,29 +39,25 @@ String? chooseIntersection(
     return _distanceMeters(hereLat, hereLon, x.latitude!, x.longitude!);
   }
 
-  bool better(PicsIntersection a, PicsIntersection b) {
-    if ((a.rssi - b.rssi).abs() >= rssiBand) return a.rssi > b.rssi;
+  // a と b の距離差が誤差を超えるなら、近いほうが true。決まらなければ null。
+  bool? closer(PicsIntersection a, PicsIntersection b) {
     final da = distance(a);
     final db = distance(b);
-    if (da != null && db != null && (da - db).abs() >= 1) return da < db;
-    return a.rssi > b.rssi;
+    if (da == null || db == null || (da - db).abs() < band) return null;
+    return da < db;
   }
 
   var best = candidates.first;
   for (final x in candidates.skip(1)) {
-    if (better(x, best)) best = x;
+    if (closer(x, best) ?? x.rssiLevel > best.rssiLevel) best = x;
   }
   final current = currentId == null
       ? null
       : candidates.where((x) => x.id == currentId).firstOrNull;
-  if (current != null && best.id != current.id) {
-    final stronger = best.rssi > current.rssi + rssiMargin;
-    final dc = distance(current);
-    final db = distance(best);
-    final closer = dc != null && db != null && db < dc - distMargin;
-    if (!stronger && !closer) return current.id;
-  }
-  return best.id;
+  if (current == null || best.id == current.id) return best.id;
+  final switchTo =
+      closer(best, current) ?? best.rssiLevel > current.rssiLevel + rssiMargin;
+  return switchTo ? best.id : current.id;
 }
 
 Map<String, String> intersectionNames(String csv) {
@@ -83,6 +81,9 @@ class PicsIntersection {
 
   final String id;
   int rssi = 0;
+  // 受信ごとに RSSI が 7〜10 dB 跳ねる（受信ログの 9 割点）ので、選択には平均を使う。
+  double? rssiAverage;
+  double get rssiLevel => rssiAverage ?? rssi.toDouble();
   double? latitude;
   double? longitude;
   List<int>? signals;
@@ -136,7 +137,17 @@ class PicsDecoder {
       id,
       () => PicsIntersection(id),
     );
+    final gap = intersection.lastSeen == null
+        ? null
+        : now.difference(intersection.lastSeen!);
+    final average = intersection.rssiAverage;
     intersection
+      ..rssiAverage =
+          average == null ||
+              gap == null ||
+              gap >= PicsIntersection.signalValidity
+          ? rssi.toDouble()
+          : average * 0.75 + rssi * 0.25
       ..lastSeen = now
       ..rssi = rssi;
     if (data[2] == 1) {

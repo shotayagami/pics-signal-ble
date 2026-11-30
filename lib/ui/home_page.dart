@@ -35,6 +35,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String? _autoId;
   double? _hereLat;
   double? _hereLon;
+  double _hereAccuracy = 0;
   StreamSubscription<Position>? _geo;
 
   @override
@@ -72,15 +73,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           permission == LocationPermission.deniedForever) {
         return;
       }
-      _geo = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 1,
-        ),
-      ).listen((position) {
-        _hereLat = position.latitude;
-        _hereLon = position.longitude;
-      });
+      _geo =
+          Geolocator.getPositionStream(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 1,
+            ),
+          ).listen((position) {
+            _hereLat = position.latitude;
+            _hereLon = position.longitude;
+            _hereAccuracy = position.accuracy;
+          });
     } catch (_) {
       // 位置が取れなくても電波強度だけで選ぶので、検索は続ける。
     }
@@ -209,6 +212,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       fresh,
       hereLat: _hereLat,
       hereLon: _hereLon,
+      hereAccuracy: _hereAccuracy,
       currentId: _autoId,
     );
     final auto = fresh.where((item) => item.id == _autoId).firstOrNull;
@@ -250,7 +254,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (final item in intersections)
+                  // 受信のたびに並びが変わると押せないので、ID 順に固定する。
+                  for (final item in [
+                    ...intersections,
+                  ]..sort((a, b) => a.id.compareTo(b.id)))
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
@@ -336,10 +343,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
-                Text(
-                  '変化で自動',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                Text('変化で自動', style: Theme.of(context).textTheme.bodySmall),
                 Switch(
                   value: speakOnChange,
                   onChanged: (value) {
@@ -384,9 +388,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ],
             const SizedBox(height: 4),
             Theme(
-              data: Theme.of(
-                context,
-              ).copyWith(dividerColor: Colors.transparent),
+              data: Theme.of(context)
+                  .copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(bottom: 4),
@@ -434,18 +437,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
-            Container(
+            SizedBox(
               width: 58,
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                signal.state,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: color, fontWeight: FontWeight.w800),
-              ),
+              child: switch (signal.state) {
+                '赤' => _lamp('red', '赤'),
+                '青' => _lamp('green', '青'),
+                '青点滅' => _BlinkingLamp(
+                  on: _lamp('green', '青点滅'),
+                  off: _lamp('off', '青点滅'),
+                ),
+                _ => Text(
+                  signal.state,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: color, fontWeight: FontWeight.w800),
+                ),
+              },
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -456,29 +462,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     name,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
+                  Text(
+                    signal.remaining == null
+                        ? signal.state
+                        : '${signal.state}　残り値 ${signal.remaining}',
+                    style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                  ),
                   if (signal.remaining != null) ...[
                     const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: signal.remaining! / 8,
-                              minHeight: 8,
-                              color: color,
-                              backgroundColor: Theme.of(
-                                context,
-                              ).dividerColor,
+                    // 残り値 1〜8 を 8 個の区画で表し、残りの数だけ点灯させる。
+                    ExcludeSemantics(
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < 8; i++)
+                            Expanded(
+                              child: Container(
+                                height: 10,
+                                margin: const EdgeInsets.only(right: 3),
+                                decoration: BoxDecoration(
+                                  color: i < signal.remaining!
+                                      ? color
+                                      : Theme.of(context).dividerColor,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          '残り値 ${signal.remaining}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ],
@@ -496,6 +506,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
   }
+
+  Widget _lamp(String file, String state) => Image.asset(
+    'assets/signals/$file.png',
+    height: 72,
+    gaplessPlayback: true,
+    semanticLabel: state,
+  );
 
   Future<void> _editDirection(String id, int no, String? current) async {
     var text = current ?? '';
@@ -530,4 +547,38 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await directions!.set(id, no, result);
     if (mounted) setState(() {});
   }
+}
+
+/// 青点滅：点灯と消灯の画像を 0.5 秒ごとに切り替える。
+class _BlinkingLamp extends StatefulWidget {
+  const _BlinkingLamp({required this.on, required this.off});
+
+  final Widget on;
+  final Widget off;
+
+  @override
+  State<_BlinkingLamp> createState() => _BlinkingLampState();
+}
+
+class _BlinkingLampState extends State<_BlinkingLamp> {
+  late final Timer _timer;
+  bool _lit = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(
+      const Duration(milliseconds: 500),
+      (_) => setState(() => _lit = !_lit),
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _lit ? widget.on : widget.off;
 }

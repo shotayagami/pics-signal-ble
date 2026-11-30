@@ -89,7 +89,7 @@ void main() {
       0x78,
       0x63,
       0x51,
-      0xff,
+      0x72,
       0xff,
       0xff,
       0xff,
@@ -103,11 +103,21 @@ void main() {
       0,
     ];
     await receive(signal);
-    // 信号行は方向名・状態・残り値を別々の表示に分けた。
+    // 信号行は方向名・状態と残り値・信号灯の画像を別々に表示する。
     expect(find.text('信号1'), findsOneWidget);
-    expect(find.text('残り値 7'), findsOneWidget);
+    expect(find.text('青　残り値 7'), findsOneWidget);
     expect(find.text('信号2'), findsOneWidget);
-    expect(find.text('残り値 6'), findsOneWidget);
+    expect(find.text('赤　残り値 6'), findsOneWidget);
+    expect(find.text('青点滅　残り値 8'), findsOneWidget);
+    Finder lamp(String file) =>
+        find.image(AssetImage('assets/signals/$file.png'));
+    expect(lamp('red'), findsOneWidget);
+    // 信号1 の青と、点灯中の信号3（青点滅）。
+    expect(lamp('green'), findsNWidgets(2));
+    // 青点滅は 0.5 秒後に消灯側へ切り替わる。
+    await t.pump(const Duration(milliseconds: 500));
+    expect(lamp('green'), findsOneWidget);
+    expect(lamp('off'), findsOneWidget);
 
     await t.tap(find.text('信号2'));
     await t.pumpAndSettle();
