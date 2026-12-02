@@ -15,7 +15,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+class _HomePageState extends State<HomePage> {
   final decoder = PicsDecoder();
   Map<String, String> names = {};
   DirectionNames? directions;
@@ -41,7 +41,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     rootBundle.loadString('zenkoku-kousaten.csv').then((csv) {
       if (mounted) setState(() => names = intersectionNames(csv));
     });
@@ -75,9 +74,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
       _geo =
           Geolocator.getPositionStream(
-            locationSettings: const LocationSettings(
+            // 位置の取得を前面サービスにし、アプリが背面に回っても検索と読み上げを続ける。
+            locationSettings: AndroidSettings(
               accuracy: LocationAccuracy.high,
               distanceFilter: 1,
+              foregroundNotificationConfig: const ForegroundNotificationConfig(
+                notificationTitle: 'PICS',
+                notificationText: '信号を検索しています',
+                notificationChannelName: '検索中',
+              ),
             ),
           ).listen((position) {
             _hereLat = position.latitude;
@@ -176,15 +181,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused && subscription != null) {
-      stop('検索を停止しました。再開するには検索開始を押してください。');
-    }
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     subscription?.cancel();
     timer?.cancel();
     _geo?.cancel();
@@ -552,7 +549,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 }
 
-/// 青点滅：点灯と消灯の画像を 0.5 秒ごとに切り替える。
+/// 青点滅：点灯と消灯の画像を 0.25 秒ごとに切り替える。
 class _BlinkingLamp extends StatefulWidget {
   const _BlinkingLamp({required this.on, required this.off});
 
@@ -571,7 +568,7 @@ class _BlinkingLampState extends State<_BlinkingLamp> {
   void initState() {
     super.initState();
     _timer = Timer.periodic(
-      const Duration(milliseconds: 500),
+      const Duration(milliseconds: 250),
       (_) => setState(() => _lit = !_lit),
     );
   }

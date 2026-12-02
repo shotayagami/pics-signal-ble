@@ -117,8 +117,8 @@ void main() {
     expect(lamp('red'), findsOneWidget);
     // 信号1 の青と、点灯中の信号3（青点滅）。
     expect(lamp('green'), findsNWidgets(2));
-    // 青点滅は 0.5 秒後に消灯側へ切り替わる。
-    await t.pump(const Duration(milliseconds: 500));
+    // 青点滅は 0.25 秒後に消灯側へ切り替わる。
+    await t.pump(const Duration(milliseconds: 250));
     expect(lamp('green'), findsOneWidget);
     expect(lamp('off'), findsOneWidget);
 
