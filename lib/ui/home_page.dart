@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -115,7 +116,7 @@ class _HomePageState extends State<HomePage> {
             },
             onError: (Object e) {
               final message = e is PlatformException ? e.message : null;
-              stop(message ?? '検索を開始できません。この機能は Android で利用できます。');
+              stop(message ?? '検索を開始できません。この機能は Android と iOS で利用できます。');
             },
           );
     });
@@ -140,6 +141,17 @@ class _HomePageState extends State<HomePage> {
     try {
       if (!_ttsReady) {
         await _tts.setLanguage('ja-JP');
+        if (defaultTargetPlatform == TargetPlatform.iOS) {
+          // iOS の既定では消音スイッチで読み上げも消えるので、再生の扱いにする。
+          // ほかのアプリの音は止めず、読み上げの間だけ小さくする。
+          await _tts.setIosAudioCategory(
+            IosTextToSpeechAudioCategory.playback,
+            [
+              IosTextToSpeechAudioCategoryOptions.mixWithOthers,
+              IosTextToSpeechAudioCategoryOptions.duckOthers,
+            ],
+          );
+        }
         _ttsReady = true;
       }
       await _tts.stop();
