@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>信号機が Bluetooth で流している歩行者用信号の状態を受信するために使います。</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>受信した交差点のうち、いちばん近い交差点を選ぶために使います。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
